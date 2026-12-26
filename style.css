@@ -1,0 +1,41 @@
+:root{color-scheme:light;--ink:#10292e;--soft:#4b6267;--sea:#0b7480;--line:#d5dfe0;--food:#b8431f;--pool:#0b7480;--service:#3d4f8f;--mine:#7b2d8b}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#6fd0c6;color:var(--ink);font:16px/1.4 "Avenir Next",Avenir,"Segoe UI",Roboto,system-ui,sans-serif}
+#map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;padding:4px 9px 4px 4px;border:0;border-radius:16px;background:#fff;color:var(--ink);font:700 14px/1.1 inherit;font-family:inherit;white-space:nowrap;box-shadow:0 1px 5px #0006;pointer-events:auto;will-change:transform}
+.lb::before{content:"";flex:none;width:18px;height:18px;border-radius:50%;background:var(--c)}
+.lb.on{background:var(--c);color:#fff;z-index:2}.lb.on::before{background:#fff}
+.food{--c:var(--food)}.pool{--c:var(--pool)}.service{--c:var(--service)}.mine{--c:var(--mine)}.room{--c:#a34a1c}.wc{--c:#5b6b70}
+.lb.room{padding:4px 8px;background:#a34a1c;color:#fff}.lb.room::before{content:none}.lb.room.on{outline:3px solid #fff}
+.nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;margin-top:10px}#sheet .nums button{padding:0 4px;font-weight:700}
+#cross{position:fixed;left:50%;top:40%;transform:translate(-50%,-100%);pointer-events:none}
+#side{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));display:grid;gap:10px}
+#side button{width:50px;height:50px;border:0;border-radius:14px;background:#fff;color:var(--ink);font:700 14px/1 inherit;font-family:inherit;box-shadow:0 2px 8px #0005;display:grid;place-items:center}
+#side button.on{background:var(--sea);color:#fff}
+#toast{position:fixed;left:12px;right:72px;top:calc(12px + env(safe-area-inset-top));padding:11px 14px;border-radius:12px;background:var(--ink);color:#fff;font-size:15px}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-width:560px;margin:auto;max-height:46%;display:flex;flex-direction:column;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -3px 18px #0004;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+#sheet h1{margin:0;font-size:22px;line-height:1.15;letter-spacing:-.01em}
+#sheet p{margin:5px 0 0;color:var(--soft);font-size:15px}
+#sheet button,#sheet select,#sheet input{font:inherit;color:inherit;min-height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:0 14px}
+#sheet input,#sheet select{width:100%;border-color:#93a5a8}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.top>div{flex:1}
+#sheet .x{flex:none;width:46px;padding:0;font-size:24px;line-height:1;background:#eef3f3;border:0}
+.chips{display:flex;gap:7px;margin-top:9px}
+#sheet .chips button{flex:1 1 auto;padding:0 6px;font-weight:700;font-size:14px}
+#sheet .chips .on{background:var(--ink);border-color:var(--ink);color:#fff}
+.list{overflow-y:auto;margin:8px -16px 0;padding:0 16px;-webkit-overflow-scrolling:touch}
+#sheet .row{display:flex;width:100%;align-items:center;gap:10px;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 0;min-height:52px}
+.row i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--c)}
+.row b{flex:1;font-weight:600}.row span{color:var(--soft);font-size:14px;text-align:right}
+.big{font-size:26px;font-weight:800;color:var(--ink)!important;line-height:1.1}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.acts button{flex:1 1 40%}
+#sheet .go{background:var(--sea);border-color:var(--sea);color:#fff;font-weight:700;flex-grow:2}
+#sheet .plain{border-color:transparent;color:var(--soft);font-size:15px}
+#sheet label{display:block;margin-top:10px;font-size:14px;font-weight:600;color:var(--soft)}
+.note{border-left:0;background:#fff3d6;color:#5b4308!important;border-radius:10px;padding:8px 11px}
+.credit{font-size:13px!important;padding:12px 0 4px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #f0a81c;outline-offset:2px}
+@media(min-width:900px){#sheet{left:16px;right:auto;bottom:16px;width:380px;border-radius:18px;max-height:70%}#cross{top:50%}}
