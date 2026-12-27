@@ -13,52 +13,77 @@ const mid = p => [0, 1].map(i => p.reduce((s, q) => s + q[i], 0) / p.length);
 let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 
 /* ---------- the shape of the ground ---------- */
-export const BOX = { x0: -345, x1: 235, z0: -285, z1: 285 }; // edge of the model
-const xWater = z => { const l = D.water; for (let i = 1; i < l.length; i++) if (z <= l[i][1]) { const [a, b] = [l[i - 1], l[i]]; return a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]); } return l.at(-1)[0]; };
-const shore = p => lineD(p, D.water) * (p[0] > xWater(p[1]) ? 1 : -1); // metres inland, negative at sea
-function dem(x, z) {
-  const g = D.dem, u = clamp((x - g.x0) / g.s, 0, g.h[0].length - 1.001), v = clamp((z - g.z0) / g.s, 0, g.h.length - 1.001), i = u | 0, j = v | 0;
+export const BOX = { x0: -345, x1: 235, z0: -285, z1: 285 }; // the resort, drawn in full detail
+export const WIDE = { x0: D.box[0], x1: D.box[1], z0: D.box[2], z1: D.box[3] }; // edge of the model: both golf courses
+const chunks = l => { const o = []; for (let i = 0; i < l.length - 1; i += 10) { const p = l.slice(i, i + 11), xs = p.map(q => q[0]), zs = p.map(q => q[1]); o.push({ p, a: Math.min(...xs), b: Math.max(...xs), c: Math.min(...zs), d: Math.max(...zs) }); } return o; };
+const coast = chunks(D.coast), isles = D.isles.map(p => ({ p, c: mid(p), r: Math.max(...p.map(q => dist(q, mid(p)))) }));
+const toCoast = p => { let m = 95; for (const k of coast) if (Math.hypot(Math.max(k.a - p[0], 0, p[0] - k.b), Math.max(k.c - p[1], 0, p[1] - k.d)) < m) m = Math.min(m, lineD(p, k.p)); return m; }; // capped: nothing cares beyond 95 m
+export const shore = p => toCoast(p) * (inside(p, D.land) ? 1 : -1); // metres inland, negative at sea
+const lift = (g, x, z) => {
+  const u = clamp((x - g.x0) / g.s, 0, g.h[0].length - 1.001), v = clamp((z - g.z0) / g.s, 0, g.h.length - 1.001), i = u | 0, j = v | 0;
   const e = t => t * t * (3 - 2 * t), a = e(u - i), b = e(v - j), h = g.h;
   return (h[j][i] * (1 - a) + h[j][i + 1] * a) * (1 - b) + (h[j + 1][i] * (1 - a) + h[j + 1][i + 1] * a) * b;
+};
+function dem(x, z) { // fine heights at the resort, easing into the coarser ones around it
+  const k = smooth(Math.max(BOX.x0 - x, x - BOX.x1, BOX.z0 - z, z - BOX.z1), 0, 100);
+  return (k < 1 ? lift(D.dem, x, z) * (1 - k) : 0) + (k > 0 ? lift(D.demw, x, z) * k : 0);
 }
 export function H(x, z) { // slopes are drawn 1.8 times steeper than life so they read at a glance
   const s = shore([x, z]);
-  if (s < 0) return -Math.min(10, .5 + -s * .11);
+  if (s < 0) {
+    for (const i of isles) if (Math.hypot(x - i.c[0], z - i.c[1]) < i.r + 2 && inside([x, z], i.p)) return Math.min(5, .8 + lineD([x, z], [...i.p, i.p[0]]) * .35);
+    return -Math.min(10, .5 + -s * .11);
+  }
   return Math.min(s * .07, 1.5) + smooth(s, 12, 70) * Math.max(0, dem(x, z) - 1) * 1.8;
 }
 
 /* ---------- ground picture, painted once at start ---------- */
-function paint() {
-  const S = 5, W = BOX.x1 - BOX.x0, L = BOX.z1 - BOX.z0, c = document.createElement('canvas');
+function paint(box, S) {
+  const W = box.x1 - box.x0, L = box.z1 - box.z0, c = document.createElement('canvas'), fine = box === BOX;
   c.width = W * S; c.height = L * S;
-  const g = c.getContext('2d'); g.setTransform(S, 0, 0, S, -BOX.x0 * S, -BOX.z0 * S); g.lineJoin = g.lineCap = 'round';
-  const poly = (p, f) => { g.beginPath(); p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.closePath(); g.fillStyle = f; g.fill(); };
+  const g = c.getContext('2d'); g.setTransform(S, 0, 0, S, -box.x0 * S, -box.z0 * S); g.lineJoin = g.lineCap = 'round';
+  const trace = p => { p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.closePath(); };
+  const poly = (p, f, h = []) => { g.beginPath(); trace(p); h.forEach(trace); g.fillStyle = f; g.fill('evenodd'); };
   const line = (p, w, f) => { g.beginPath(); p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.lineWidth = w; g.strokeStyle = f; g.stroke(); };
-  const blobs = (n, cols, r0, r1, a) => { g.globalAlpha = a; for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); g.ellipse(BOX.x0 + rnd() * W, BOX.z0 + rnd() * L, r0 + rnd() * r1, r0 + rnd() * r1, rnd() * 3, 0, 7); g.fill(); } g.globalAlpha = 1; };
-  g.fillStyle = '#5da83f'; g.fillRect(BOX.x0, BOX.z0, W, L);
-  blobs(1500, ['#4b9638', '#6cb84a', '#7cc255', '#3f8a35'], 2, 9, .35);
-  const col = { fairway: '#93d556', green: '#b7ec74', tee: '#a5e065', bunker: '#ffe9b0' };
-  for (const k in col) for (const q of D.golf.filter(q => q.k === k)) { poly(q.p, col[k]); if (k === 'bunker') line([...q.p, q.p[0]], 1, '#d8b878'); }
+  seed = 11; // the same speckle on both pictures, so they meet without a seam
+  const blobs = (n, cols, r0, r1, a) => { g.globalAlpha = a; for (let i = 0; i < n; i++) { const x = WIDE.x0 + rnd() * (WIDE.x1 - WIDE.x0), z = WIDE.z0 + rnd() * (WIDE.z1 - WIDE.z0), u = r0 + rnd() * r1, v = r0 + rnd() * r1, t = rnd() * 3; if (x < box.x0 - 12 || x > box.x1 + 12 || z < box.z0 - 12 || z > box.z1 + 12) continue; g.fillStyle = cols[i % cols.length]; g.beginPath(); g.ellipse(x, z, u, v, t, 0, 7); g.fill(); } g.globalAlpha = 1; };
+  g.fillStyle = '#5da83f'; g.fillRect(box.x0, box.z0, W, L);
+  blobs(22000, ['#4b9638', '#6cb84a', '#7cc255', '#3f8a35'], 2, 9, .35);
+  // golf: rough, then fairways, sand, tees and greens
+  g.globalAlpha = .55; poly(D.course, '#7cc64e'); g.globalAlpha = 1;
+  const golf = (k, f) => { for (const q of D.golf) if (q.k === k) poly(q.p, f, q.h); };
+  golf('range', '#8fd055'); golf('waste', '#f3dca4');
+  for (const h of D.holes) if (h.f) { line(h.f, h.par > 3 ? 35 : 24, '#7fc94c'); line(h.f, h.par > 3 ? 31 : 20, '#93d556'); }
+  golf('fairway', '#93d556');
+  for (const p of D.lakes) { poly(p, '#1aa3c4'); line([...p, p[0]], 3, '#7fd8dd'); line([...p, p[0]], 1.2, '#f2e6bd'); }
+  for (const q of D.golf) if (q.k === 'bunker') { line([...q.p, q.p[0]], 1.6, '#cfae6c'); poly(q.p, '#ffedc0', q.h); }
+  golf('tee', '#b4ec76'); for (const q of D.golf) if (q.k === 'green') { line([...q.p, q.p[0]], 3, '#7cc64e'); poly(q.p, '#c9f58a'); }
+  for (const p of D.beaches) poly(p, '#ffe3a6');
   // sand, then sea floor by depth
   poly([...D.water, ...[...D.inland].reverse()], '#ffe3a6');
   line(D.inland, 5, '#e9cf8c'); line(D.inland.map(p => [p[0] + 3, p[1]]), 3, '#86b356');
-  g.save(); g.beginPath(); [[-2000, -2000], ...D.water, [-2000, 2000]].forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.clip();
-  g.fillStyle = '#0c7f95'; g.fillRect(BOX.x0, BOX.z0, W, L);
-  for (const [w, f] of [[150, '#138fa3'], [112, '#1ba6b4'], [78, '#35bfc4'], [48, '#66d6d0'], [24, '#a9ebdc'], [8, '#fff0c4']]) line(D.water, w, f);
-  blobs(70, ['#0b6f80'], 2, 8, .3);
-  g.restore(); line(D.water, 2.4, '#ffffff'); line(D.water.map(p => [p[0] - 9, p[1]]), 1.2, '#ffffffbb');
+  g.save(); g.beginPath(); trace([[-9000, -9000], [9000, -9000], [9000, 9000], [-9000, 9000]]); trace(D.land); D.isles.forEach(trace); g.clip('evenodd');
+  g.fillStyle = '#0c7f95'; g.fillRect(box.x0, box.z0, W, L);
+  const shores = [D.coast, ...D.isles.map(p => [...p, p[0]])];
+  for (const [w, f] of [[150, '#138fa3'], [112, '#1ba6b4'], [78, '#35bfc4'], [48, '#66d6d0'], [24, '#a9ebdc'], [8, '#fff0c4']]) shores.forEach((l, i) => line(l, i ? w / 2 : w, f));
+  g.restore(); shores.forEach(l => line(l, 2.4, '#ffffff')); line(D.water.map(p => [p[0] - 9, p[1]]), 1.2, '#ffffffbb');
   // paved areas, with a darker lip so they read from above
-  for (const p of D.decks) { g.shadowColor = '#0006'; g.shadowBlur = 14; poly(p, '#f3dfbd'); g.shadowBlur = 0; }
+  if (fine) for (const p of D.decks) { g.shadowColor = '#0006'; g.shadowBlur = 14; poly(p, '#f3dfbd'); g.shadowBlur = 0; }
   for (const p of D.parking) poly(p, '#a5a3a0');
   poly(D.arrival, '#d99a6c'); line([...D.arrival, D.arrival[0]], .8, '#b87548');
   for (const p of D.roads) line(p, 8, '#7f9a5e'); for (const p of D.roads) line(p, 6.4, '#a9a7a3');
   for (const p of D.paths) line(p, 4.4, '#c79e68'); for (const p of D.paths) line(p, 3.2, '#ffedc8');
-  poly(D.court, '#2f7fd0'); line([...D.court, D.court[0]], .5, '#fff'); g.fillStyle = '#ffffff';
-  // soft contact shade under buildings
-  g.shadowColor = '#12301088'; g.shadowBlur = 26;
-  for (const b of D.buildings) poly(b.p, '#6a7a48');
-  for (const b of D.blocks) { g.save(); g.translate(...b.c); g.rotate(b.a * Math.PI / 180); g.fillStyle = '#c9b48c'; g.fillRect(-b.w / 2, -b.d / 2, b.w, b.d); g.restore(); }
-  g.shadowBlur = 0;
+  if (!fine) { // shade under trees and houses, since real shadows are only worked out at the resort
+    g.fillStyle = '#1d4a2266'; for (const [x, z, k] of D.trees) { g.beginPath(); g.ellipse(x + 2.4 * k, z - .5, 4.2 * k, 3.2 * k, 0, 0, 7); g.fill(); }
+    for (const [x, z, w, d, a] of D.houses) { g.save(); g.translate(x + 2, z); g.rotate(a * Math.PI / 180); g.fillRect(-w / 2 - 1, -d / 2 - 1, w + 2, d + 2); g.restore(); }
+  } else {
+    poly(D.court, '#2f7fd0'); line([...D.court, D.court[0]], .5, '#fff'); g.fillStyle = '#ffffff';
+    // soft contact shade under buildings
+    g.shadowColor = '#12301088'; g.shadowBlur = 26;
+    for (const b of D.buildings) poly(b.p, '#6a7a48');
+    for (const b of D.blocks) { g.save(); g.translate(...b.c); g.rotate(b.a * Math.PI / 180); g.fillStyle = '#c9b48c'; g.fillRect(-b.w / 2, -b.d / 2, b.w, b.d); g.restore(); }
+    g.shadowBlur = 0;
+  }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
@@ -164,18 +189,26 @@ function slab(s) { // sweeping flat roofs on slim posts over glass
 
 /* ---------- put it all together ---------- */
 export function build(scene) {
-  // ground: a grid pulled into a soft-cornered slab, with rock sides
-  const N = 150, cx = (BOX.x0 + BOX.x1) / 2, cz = (BOX.z0 + BOX.z1) / 2, hx = (BOX.x1 - BOX.x0) / 2 - 2, hz = (BOX.z1 - BOX.z0) / 2 - 2, K = .3;
-  const at = (i, j) => { const u = i / N * 2 - 1, v = j / N * 2 - 1; return [cx + hx * u * Math.sqrt(1 - K * v * v / 2), cz + hz * v * Math.sqrt(1 - K * u * u / 2)]; };
-  const grid = f => { const v = [], t = [], ix = []; for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { const [x, z] = at(i, j); v.push(x, f(x, z), z); t.push((x - BOX.x0) / (BOX.x1 - BOX.x0), 1 - (z - BOX.z0) / (BOX.z1 - BOX.z0)); if (i && j) { const a = j * (N + 1) + i, b = a - 1, c = a - N - 1, d = c - 1; ix.push(d, b, a, d, a, c); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(t, 2)); g.setIndex(ix); g.computeVertexNormals(); return g; };
-  const ground = new T.Mesh(grid(H), new T.MeshLambertMaterial({ map: paint() })); ground.receiveShadow = true; scene.add(ground);
-  const rim = []; for (let i = 0; i < N; i++) rim.push(at(i, 0)); for (let j = 0; j < N; j++) rim.push(at(N, j)); for (let i = N; i > 0; i--) rim.push(at(i, N)); for (let j = N; j > 0; j--) rim.push(at(0, j));
-  const rock = new Kit(), cols = ['#6fae45', '#a9743f', '#c08a52', '#966238', '#ab7a4c', '#7d5233'].map(c => new T.Color(c)), lev = [0, -2.5, -9, -15, -23, -32];
-  const out = rim.map((p, i) => lev.map((l, k) => { const w = k ? Math.sin(i * .37 + k * 2) * 1.6 + Math.sin(i * .11 + k) * 2.6 - k * k * .75 : 0, d = dist(p, [cx, cz]); return [p[0] + (p[0] - cx) / d * w, (k ? Math.min(l, H(...p) - k) : H(...p)), p[1] + (p[1] - cz) / d * w]; }));
+  // ground: one grid, closely spaced at the resort and coarser over the golf courses, split in two so each part has its own picture
+  const axis = (a, b, c, d, s, f) => { const o = [], run = (p, q, n) => { for (let i = 0; i < n; i++) o.push(p + (q - p) * i / n); }; run(a, b, Math.ceil((b - a) / s)); const i0 = o.length; run(b, c, Math.ceil((c - b) / f)); const i1 = o.length; run(c, d, Math.ceil((d - c) / s)); o.push(d); return { o, i0, i1 }; };
+  const X = axis(WIDE.x0, BOX.x0, BOX.x1, WIDE.x1, 15, 4), Z = axis(WIDE.z0, BOX.z0, BOX.z1, WIDE.z1, 15, 4);
+  { const lo = Z.o.findIndex(z => z > -1050), hi = Z.o.findIndex(z => z > -940), l = []; for (let z = Z.o[lo]; z < Z.o[hi] - 2; z += 4) l.push(z); const n = l.length - (hi - lo); Z.o.splice(lo, hi - lo, ...l); Z.i0 += n; Z.i1 += n; } // finer rows across the island green
+  const nx = X.o.length;
+  const ys = new Float32Array(nx * Z.o.length); Z.o.forEach((z, j) => X.o.forEach((x, i) => { ys[j * nx + i] = H(x, z); }));
+  const pos = []; Z.o.forEach((z, j) => X.o.forEach((x, i) => pos.push(x, ys[j * nx + i], z)));
+  const all = [], inn = [], rest = [];
+  for (let j = 1; j < Z.o.length; j++) for (let i = 1; i < nx; i++) { const a = j * nx + i, b = a - 1, c = a - nx, d = c - 1, q = [d, b, a, d, a, c]; all.push(...q); (i > X.i0 && i <= X.i1 && j > Z.i0 && j <= Z.i1 ? inn : rest).push(...q); }
+  const whole = new T.BufferGeometry(); whole.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); whole.setIndex(all); whole.computeVertexNormals();
+  const part = (ix, box, S) => { const g = new T.BufferGeometry(), uv = []; for (let i = 0; i < pos.length; i += 3) uv.push((pos[i] - box.x0) / (box.x1 - box.x0), 1 - (pos[i + 2] - box.z0) / (box.z1 - box.z0)); g.setAttribute('position', whole.attributes.position); g.setAttribute('normal', whole.attributes.normal); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(ix); const m = new T.Mesh(g, new T.MeshLambertMaterial({ map: paint(box, S) })); m.receiveShadow = true; scene.add(m); return m; };
+  const ground = [part(inn, BOX, 5), part(rest, WIDE, 1.4)]; // 2900 and 3710 pixels at most, within what phones allow
+  const rim = []; for (let i = 0; i < nx - 1; i++) rim.push([X.o[i], WIDE.z0]); for (const z of Z.o.slice(0, -1)) rim.push([WIDE.x1, z]); for (let i = nx - 1; i > 0; i--) rim.push([X.o[i], WIDE.z1]); for (let j = Z.o.length - 1; j > 0; j--) rim.push([WIDE.x0, Z.o[j]]);
+  const cx = (WIDE.x0 + WIDE.x1) / 2, cz = (WIDE.z0 + WIDE.z1) / 2;
+  const rock = new Kit(), cols = ['#6fae45', '#a9743f', '#c08a52', '#966238', '#ab7a4c', '#7d5233'].map(c => new T.Color(c)), lev = [0, -5, -18, -30, -46, -64];
+  const out = rim.map((p, i) => lev.map((l, k) => { const w = k ? Math.sin(i * .37 + k * 2) * 3 + Math.sin(i * .11 + k) * 5 - k * k * 1.5 : 0, d = dist(p, [cx, cz]), y = H(...p); return [p[0] + (p[0] - cx) / d * w, k ? Math.min(l, y - k * 2) : y, p[1] + (p[1] - cz) / d * w]; }));
   out.forEach((a, i) => { const b = out[(i + 1) % out.length]; for (let k = 1; k < lev.length; k++) rock.quad(a[k - 1], b[k - 1], b[k], a[k], cols[k]); });
   scene.add(rock.mesh(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true })));
   // sea: a clear sheet with a visible cut edge
-  const sea = grid(() => 0), seaM = new T.MeshPhongMaterial({ color: '#2cc3d0', transparent: true, opacity: .34, shininess: 120, specular: '#ffffff', depthWrite: false });
+  const sea = new T.PlaneGeometry(WIDE.x1 - WIDE.x0, WIDE.z1 - WIDE.z0).rotateX(-Math.PI / 2).translate(cx, 0, cz), seaM = new T.MeshPhongMaterial({ color: '#2cc3d0', transparent: true, opacity: .34, shininess: 120, specular: '#ffffff', depthWrite: false });
   scene.add(new T.Mesh(sea, seaM));
   const edge = new Kit(); rim.forEach((a, i) => { const b = rim[(i + 1) % rim.length]; if (H(...a) < 0 && H(...b) < 0) edge.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], H(...b), b[1]], [a[0], H(...a), a[1]], C.pool); });
   scene.add(edge.mesh(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, transparent: true, opacity: .75 })));
@@ -183,6 +216,7 @@ export function build(scene) {
   // pools sit level, with a stone rim that shows on the downhill side
   for (const { p } of D.pools) { const y = high(p) + .35; prism(grow(p, 1), low(p) - 1, y, C.white); prism(p, y - .2, y + .06, C.pool, water); }
   D.buildings.forEach(casita); D.blocks.forEach(block); D.slabs.forEach(slab);
+  for (const [x, z, w, d, a, tiled] of D.houses) { const f = new Frame([x, z], a * Math.PI / 180, H(x, z) - .3); f.box(-w / 2, w / 2, -d / 2, d / 2, -4, 4.6, tiled ? C.wall : C.white); f.hip(-w / 2, w / 2, -d / 2, d / 2, 4.6, tiled ? Math.min(3.4, Math.min(w, d) * .24) : .5, tiled ? C.tile : C.slab, .6); }
   { const c = D.dome.c, g = new T.Mesh(new T.SphereGeometry(3, 14, 7, 0, 7, 0, Math.PI / 2), new T.MeshLambertMaterial({ color: '#c98b5a' })); g.position.set(c[0], H(...c), c[1]); g.castShadow = true; scene.add(g); }
 
   // roof tiles
@@ -199,10 +233,11 @@ export function build(scene) {
   /* planting: kept off paths, pools and buildings. Tree positions are illustrative. */
   const inst = (g, m, list, y, ks = 1) => { const o = new T.InstancedMesh(g, m, list.length), M = new T.Matrix4(), r = new T.Quaternion(), up = new T.Vector3(0, 1, 0), tint = new T.Color(); list.forEach((p, i) => { const k = (p[2] ?? 1) * ks; M.compose(new T.Vector3(p[0], H(p[0], p[1]) + y * k, p[1]), r.setFromAxisAngle(up, p[3] ?? i * 1.7), new T.Vector3(k, k, k)); o.setMatrixAt(i, M); o.setColorAt(i, tint.setScalar(.82 + (i * 53 % 40) / 100)); }); o.castShadow = true; o.receiveShadow = true; scene.add(o); return o; };
   const boxes = D.blocks.map(b => { const r = b.a * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [b.c[0] + i * b.w / 2 * c - j * b.d / 2 * s, b.c[1] + i * b.w / 2 * s + j * b.d / 2 * c]); });
-  const solidP = [...D.buildings.map(b => b.p), ...boxes, ...D.slabs.map(s => s.p), ...D.pools.map(p => p.p), D.court, D.arrival, ...D.parking], open = [...D.decks, ...D.golf.map(g => g.p)];
+  const here = l => l.some(q => q[0] > BOX.x0 - 60 && q[0] < BOX.x1 + 60 && Math.abs(q[1]) < 350);
+  const solidP = [...D.buildings.map(b => b.p), ...boxes, ...D.slabs.map(s => s.p), ...D.pools.map(p => p.p), D.court, D.arrival, ...D.parking], open = [...D.decks, ...D.golf.filter(g => here(g.p)).map(g => g.p)];
   const nearP = (p, q, r) => inside(p, q) || lineD(p, [...q, q[0]]) < r;
-  const walk = [...D.paths.map(l => [l, 3.4]), ...D.roads.map(l => [l, 6])];
-  const free = (p, r) => p[0] > BOX.x0 + 12 && p[0] < BOX.x1 - 12 && Math.abs(p[1]) < 270 && shore(p) > 24 && lineD(p, D.inland) > 2.5 && inside(p, [...D.inland, [900, 900], [900, -900]]) && !walk.some(([l, w]) => lineD(p, l) < w) && !open.some(q => inside(p, q)) && !solidP.some(q => nearP(p, q, r));
+  const walk = [...D.paths.map(l => [l, 3.4]), ...D.roads.map(l => [l, 6]), ...D.holes.map(h => [h.l, 14])].filter(([l]) => here(l));
+  const free = (p, r) => p[0] > BOX.x0 + 12 && p[0] < BOX.x1 - 4 && Math.abs(p[1]) < 281 && shore(p) > 24 && lineD(p, D.inland) > 2.5 && inside(p, [...D.inland, [900, 900], [900, -900]]) && !walk.some(([l, w]) => lineD(p, l) < w) && !open.some(q => inside(p, q)) && !solidP.some(q => nearP(p, q, r));
   const palms = [], trees = [], bush = [];
   // the double row of palms along the canal
   { const [a, b, c, d] = D.canal; for (const [s, e] of [[a, d], [b, c]]) for (let i = 0; i <= 9; i++) { const m = mid(D.canal), q = [s[0] + (e[0] - s[0]) * i / 9, s[1] + (e[1] - s[1]) * i / 9], o = s === a ? -1 : 1, n = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...n); palms.push([q[0] + n[0] / l * 3 * o, q[1] + n[1] / l * 3 * o, 1.15]); } }
@@ -225,6 +260,11 @@ export function build(scene) {
   const crown = new T.IcosahedronGeometry(3.1, 1); { const a = crown.attributes.position; for (let i = 0; i < a.count; i++) { const n = 1 + .13 * Math.sin(a.getX(i) * 2.1 + a.getZ(i) * 1.7) + .1 * Math.sin(a.getY(i) * 3); a.setXYZ(i, a.getX(i) * n, a.getY(i) * n * .8, a.getZ(i) * n); } crown.computeVertexNormals(); }
   inst(crown, G('#3f9a37'), trees, 3.6); inst(new T.CylinderGeometry(.3, .45, 3, 5), G('#7d5a3a'), trees, 1);
   inst(new T.IcosahedronGeometry(1.15, 0), G('#69bd45'), bush, .5);
+
+  // the golf side: simpler trees in patches, so a phone skips the ones out of view, and a flag on every green
+  { const cells = {}; for (const t of D.trees) (cells[Math.floor(t[0] / 550) + ',' + Math.floor(t[1] / 550)] ??= []).push(t);
+    const far = new T.IcosahedronGeometry(3.6, 0).scale(1, .85, 1), m = G('#46a03b'); for (const l of Object.values(cells)) inst(far, m, l, 3.1).castShadow = false; }
+  { const f = new T.PlaneGeometry(4, 2.4).translate(2, 0, 0); for (const c of ['P', 'B']) inst(f, new T.MeshBasicMaterial({ color: c === 'P' ? '#e8402a' : '#1f6fe0', side: T.DoubleSide }), D.holes.filter(h => h.c === c).map(h => [...h.l.at(-1), 1, .6]), 8.6); inst(new T.CylinderGeometry(.14, .14, 10, 5), G('#ffffff'), D.holes.map(h => h.l.at(-1)), 4.9); }
 
   // white umbrellas along the sand and around the pools
   const um = [];
