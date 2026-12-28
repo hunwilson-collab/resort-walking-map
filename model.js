@@ -17,7 +17,7 @@ export const BOX = { x0: -345, x1: 235, z0: -285, z1: 285 }; // the resort, draw
 export const WIDE = { x0: D.box[0], x1: D.box[1], z0: D.box[2], z1: D.box[3] }; // edge of the model: both golf courses
 const chunks = l => { const o = []; for (let i = 0; i < l.length - 1; i += 10) { const p = l.slice(i, i + 11), xs = p.map(q => q[0]), zs = p.map(q => q[1]); o.push({ p, a: Math.min(...xs), b: Math.max(...xs), c: Math.min(...zs), d: Math.max(...zs) }); } return o; };
 const coast = chunks(D.coast), isles = D.isles.map(p => ({ p, c: mid(p), r: Math.max(...p.map(q => dist(q, mid(p)))) }));
-const toCoast = p => { let m = 95; for (const k of coast) if (Math.hypot(Math.max(k.a - p[0], 0, p[0] - k.b), Math.max(k.c - p[1], 0, p[1] - k.d)) < m) m = Math.min(m, lineD(p, k.p)); return m; }; // capped: nothing cares beyond 95 m
+const toCoast = p => { let m = 120; for (const k of coast) if (Math.hypot(Math.max(k.a - p[0], 0, p[0] - k.b), Math.max(k.c - p[1], 0, p[1] - k.d)) < m) m = Math.min(m, lineD(p, k.p)); return m; }; // capped: nothing cares beyond 120 m
 export const shore = p => toCoast(p) * (inside(p, D.land) ? 1 : -1); // metres inland, negative at sea
 const lift = (g, x, z) => {
   const u = clamp((x - g.x0) / g.s, 0, g.h[0].length - 1.001), v = clamp((z - g.z0) / g.s, 0, g.h.length - 1.001), i = u | 0, j = v | 0;
@@ -28,13 +28,15 @@ function dem(x, z) { // fine heights at the resort, easing into the coarser ones
   const k = smooth(Math.max(BOX.x0 - x, x - BOX.x1, BOX.z0 - z, z - BOX.z1), 0, 100);
   return (k < 1 ? lift(D.dem, x, z) * (1 - k) : 0) + (k > 0 ? lift(D.demw, x, z) * k : 0);
 }
-function land(x, z) { // slopes are drawn 1.8 times steeper than life so they read at a glance
+function land(x, z) { 
   const s = shore([x, z]);
   if (s < 0) {
     for (const i of isles) if (Math.hypot(x - i.c[0], z - i.c[1]) < i.r + 2 && inside([x, z], i.p)) return Math.min(5, .8 + lineD([x, z], [...i.p, i.p[0]]) * .35);
     return -Math.min(10, .5 + -s * .11);
   }
-  return Math.min(s * .07, 1.5) + smooth(s, 12, 70) * Math.max(0, dem(x, z) - 1) * 1.8;
+  const far = smooth(Math.max(BOX.x0 + 30 - x, x - BOX.x1 + 30, BOX.z0 + 40 - z, z - BOX.z1 + 40), 0, 150), y = Math.max(0, dem(x, z) - 1); // 0 at the resort, 1 out on the golf courses
+  const wild = far && Math.min(s * .07, 1.5) + smooth(s, 12, 70) * y * 1.8, near = far < 1 && Math.min(s * .09, 2.8) + smooth(s, 14, 118) * y * 1.15; // the survey picks up treetops by the beach, so the resort rises gently from a low sandy shore
+  return wild * far + near * (1 - far);
 }
 /* levelled areas: pool decks, lawns and ramps. Ground above them is cut back to a slope; below them it stays, so the deck shows its wall */
 const ends = p => { const xs = p.map(q => q[0]), zs = p.map(q => q[1]); return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]; };
@@ -42,13 +44,13 @@ const TER = D.terr.map(t => ({ ...t, bb: ends(t.p), ring: [...t.p, t.p[0]] })), 
 const level = (t, x, z) => t.k ? Math.min(t.hi ?? 99, t.y + t.k * ((x - t.o[0]) * t.e[0] + (z - t.o[1]) * t.e[1])) : t.y;
 export function H(x, z) {
   let h = land(x, z);
-  if (x < TB[0] - 20 || x > TB[1] + 20 || z < TB[2] - 20 || z > TB[3] + 20) return h;
+  if (x < TB[0] - 26 || x > TB[1] + 26 || z < TB[2] - 26 || z > TB[3] + 26) return h;
   let on = null; const p = [x, z];
   for (const t of TER) {
-    if (x < t.bb[0] - 18 || x > t.bb[1] + 18 || z < t.bb[2] - 18 || z > t.bb[3] + 18) continue;
+    if (x < t.bb[0] - 26 || x > t.bb[1] + 26 || z < t.bb[2] - 26 || z > t.bb[3] + 26) continue;
     if (inside(p, t.p)) { on = level(t, x, z); continue; }
     const d = lineD(p, t.ring), y = level(t, x, z);
-    if (h > y) h = y + (h - y) * smooth(d, 0, 8); else if (t.b) h = y + (h - y) * smooth(d, 0, t.b);
+    if (h > y) h = y + (h - y) * smooth(d, 0, t.cut ?? 16); else if (t.b) h = y + (h - y) * smooth(d, 0, t.b);
   }
   return on ?? h;
 }
@@ -91,6 +93,7 @@ function paint(box, S) {
   const shores = [D.coast, ...D.isles.map(p => [...p, p[0]])];
   for (const [w, f] of [[150, '#138fa3'], [112, '#1ba6b4'], [78, '#35bfc4'], [48, '#66d6d0'], [24, '#a9ebdc'], [8, '#fff0c4']]) shores.forEach((l, i) => line(l, i ? w / 2 : w, f));
   g.restore(); shores.forEach(l => line(l, 2.4, '#ffffff')); line(D.water.map(p => [p[0] - 9, p[1]]), 1.2, '#ffffffbb');
+  if (fine) for (const p of D.sand) { line([...p, p[0]], 3, '#e9cf8c'); poly(p, '#ffe3a6'); }
   // paved areas, with a darker lip so they read from above
   if (fine) for (const { p } of D.decks) { g.shadowColor = '#0006'; g.shadowBlur = 14; poly(p, '#f3dfbd'); g.shadowBlur = 0; }
   { const c = D.canal, P = (s, n) => [c.o[0] + s * c.e[0] + n * c.n[0], c.o[1] + s * c.e[1] + n * c.n[1]]; for (const k of [-1, 1]) poly([P(6, k * 6.6), P(61, k * 6.6), P(61, k * 14), P(6, k * 14)], '#83c14e'); poly([P(60.5, -6.6), P(66.5, -6.6), P(66.5, 6.6), P(60.5, 6.6)], '#e6cfa6'); }
@@ -114,7 +117,7 @@ function paint(box, S) {
 
 /* ---------- a small kit of parts ---------- */
 const C = Object.fromEntries(Object.entries({
-  wall: '#f3d9ac', wall2: '#e9c78f', white: '#fff6e6', stone: '#b9a68a', wood: '#7d4d2b', dark: '#4c3222', glass: '#2b5a68', tile: '#ffffff', grey: '#b3aaa6', thatch: '#e2bd76', slab: '#efe6d6', pool: '#19b4e0', deck: '#f3dfbd', rail: '#fffaf0', blue: '#2d7fc0', floor: '#d9b98a', cream: '#f3e4c8', log: '#8f5d36', slat: '#b9ab98', terra: '#c4693f', maroon: '#8a3b31', deep: '#1f66cc', hedge: '#8fb43a', trav: '#ecd7b2', chalk: '#f7f2e8', turf: '#7fc24a', shoal: '#a5e6e4', bar: '#a9d3d3', teal: '#1ba9c9'
+  wall: '#f3d9ac', wall2: '#e9c78f', white: '#fff6e6', stone: '#b9a68a', wood: '#7d4d2b', dark: '#4c3222', glass: '#2b5a68', tile: '#ffffff', grey: '#b3aaa6', thatch: '#e2bd76', slab: '#efe6d6', pool: '#19b4e0', deck: '#f3dfbd', rail: '#fffaf0', blue: '#2d7fc0', floor: '#d9b98a', cream: '#f3e4c8', log: '#8f5d36', slat: '#b9ab98', terra: '#c4693f', maroon: '#8a3b31', deep: '#1f66cc', hedge: '#8fb43a', trav: '#ecd7b2', chalk: '#f7f2e8', turf: '#7fc24a', shoal: '#a5e6e4', bar: '#a9d3d3', teal: '#1ba9c9', reed: '#b09a76'
 }).map(([k, v]) => [k, new T.Color(v)]));
 class Kit { // collects coloured triangles; everything of one kind becomes a single mesh
   constructor() { this.v = []; this.c = []; this.t = []; }
@@ -218,19 +221,22 @@ function casita(b) {
   b.big ? f.wellRoof(-W, W, vb + .2, back, S, 2.1, -W * .5, W * .55, 0, E - 2) : f.wellRoof(-W, W, vb + .2, back, S, 1.9, -W * .52, W * .5, E * .16, back - 1.4);
   if (b.big) { const k = Math.sign(b.wing[0]), u = k * W * .55, q = [Math.min(u, u + k * 1.4), Math.max(u, u + k * 1.4)]; f.box(q[0] - 1, q[1] + 1, .5, 3.4, S, S + 2.4, C.white); f.box(q[0] - .7, q[1] + .7, .8, 3.1, S + 2.4, S + 2.42, C.maroon); } // white plant box on the roof
   else { f.box(W * .5 - .2, W * .5 + 1, E * .2, E * .2 + 1.6, S, S + 2.5, C.cream); f.box(W * .5 - .3, W * .5 + 1.1, E * .2 - .1, E * .2 + 1.7, S + 2.5, S + 2.65, C.white); }
-  for (const [q, back_] of b.can ?? []) { // side doors, each under a small slatted canopy
-    const k = sd(q), u = W * k, v = vb + back_, x = (a, c) => [Math.min(u + a * k, u + c * k), Math.max(u + a * k, u + c * k)];
-    f.box(...x(-.05, .1), v - .65, v + .65, .3, 2.5, C.log); f.box(...x(.1, 1.7), v - 1.15, v - 1, 2.55, 2.7, C.log); f.box(...x(.1, 1.7), v + 1, v + 1.15, 2.55, 2.7, C.log);
-    for (let i = 0; i < 6; i++) f.box(...x(.15 + i * .28, .3 + i * .28), v - 1.25, v + 1.25, 2.7, 2.82, C.slat);
-    for (const e of [v - 1.05, v + 1.05]) f.box(...x(1.5, 1.7), e - .1, e + .1, B, 2.55, C.log);
-    f.box(...x(0, 1.9), v - 1.2, v + 1.2, B, .24, C.terra);
-  }
-  for (const q of b.st ?? '') { // stairs up to the first-floor rooms, at the rear corner
-    const k = sd(q), u = W * k, x = (a, c) => [Math.min(u + a * k, u + c * k), Math.max(u + a * k, u + c * k)], n = 11, v1 = E + 1.6, v2 = E - 2.4;
-    for (let i = 0; i < n; i++) f.box(...x(.02, 1.25), v1 - (i + 1) * (v1 - v2) / n, v1 - i * (v1 - v2) / n, B, F1 * (i + 1) / n, C.trav);
-    f.box(...x(.02, 1.25), v2 - 1.5, v2, B, F1, C.trav); f.box(...x(1.25, 1.45), v2 - 1.5, v2, B, F1 + 1, C.cream); f.box(...x(-.05, .1), v2 - 1.3, v2 - .3, F1, F1 + 2.1, C.log);
-    for (let i = 0; i < 4; i++) f.box(...x(1.25, 1.45), v1 - (i + 1) * (v1 - v2) / 4, v1 - i * (v1 - v2) / 4, B, F1 * (i + 1) / 4 + .55, C.cream);
-    for (let i = 0; i < 7; i++) f.box(...x(-.1, 1.7), v2 - 1.6 + i * .42, v2 - 1.45 + i * .42, S - .75, S - .6, C.slat); f.box(...x(1.28, 1.46), v2 + .7, v2 + .88, B, S - .75, C.log); f.box(...x(1.28, 1.46), v2 - 1.5, v2 - 1.32, B, S - .75, C.log);
+  // Entrances, after a guest photo of 4303: a straight flight climbs along the side wall to a landing with the room door under a log pergola,
+  // with a square pillar and planter at its foot. Sides without stairs have the same pergola over a ground-floor door.
+  for (const [q, back_] of b.can ?? []) {
+    const k = sd(q), u = W * k, v = vb + back_, up = (b.st ?? '').includes(q), y = up ? F1 : .24, x = (a, c) => [Math.min(u + a * k, u + c * k), Math.max(u + a * k, u + c * k)];
+    f.box(...x(0, 1.7), v - 1.3, v + 1.2, B, y, up ? C.cream : C.terra); if (up) f.box(...x(0, 1.6), v - 1.2, v + 1.2, y, y + .05, C.terra);
+    f.box(...x(-.05, .1), v - .55, v + .55, y, y + 2.15, C.log);                                            // the door
+    f.box(...x(0, 1.7), v - 1.5, v - 1.25, B, y + (up ? 2.3 : 1), C.cream);                                 // end wall
+    if (up) f.box(...x(1.5, 1.75), v - 1.3, v + 1.2, y, y + .95, C.cream);
+    for (const e of [v - 1.2, v + 1.1]) { f.box(...x(1.45, 1.67), e - .11, e + .11, B, y + 2.3, C.log); f.box(...x(-.05, 2), e - .1, e + .1, y + 2.3, y + 2.5, C.log); }
+    for (let i = 0; i < 7; i++) f.box(...x(.1 + i * .27, .24 + i * .27), v - 1.6, v + 1.5, y + 2.5, y + 2.62, C.slat);
+    if (!up) continue;
+    const v2 = v + 1.2, v1 = Math.min(E + 1, v2 + 5), n = 12;
+    for (let i = 0; i < n; i++) f.box(...x(.02, 1.45), v1 - (i + 1) * (v1 - v2) / n, v1 - i * (v1 - v2) / n, B, F1 * (i + 1) / n, C.trav);
+    for (let i = 0; i < 4; i++) f.box(...x(1.45, 1.68), v1 - (i + 1) * (v1 - v2) / 4, v1 - i * (v1 - v2) / 4, B, F1 * (i + 1) / 4 + .35, C.cream);
+    f.box(...x(1.35, 2.15), v1 + .35, v1 + 1.15, B, 1.15, C.cream); f.box(...x(1.43, 2.07), v1 + .43, v1 + 1.07, 1.15, 1.55, C.stone); f.box(...x(1.3, 2.2), v1 + .3, v1 + 1.2, 1.55, 1.8, C.hedge); // pillar and planter
+    f.box(u * .72 - .55, u * .72 + .55, E, E + .1, .24, 2.35, C.log); for (let i = 0; i < 6; i++) f.box(u * .72 - 1.1, u * .72 + 1.1, E + .1 + i * .27, E + .24 + i * .27, 2.6, 2.72, C.slat); // ground-floor door at the back corner
   }
   if (b.cw) { const k = sd(b.cw), a = [...Array(9)].map((_, i) => { const t = i / 8, r = f.at(k * (W + 3 - 1.6 * t * t), E - 5.5 + t * 8, 0); return [r[0], r[2]]; }); strip(a, .3, 1, C.white); } // curved garden wall beside the path
   if (b.wing) { // entrance wing with a covered porch
@@ -250,7 +256,7 @@ function strip(p, w, h, col, y = null, y0 = null) {
 /* pool decks, pools, terraces, steps and the bar */
 function pools() {
   const ax = Math.atan2(-D.canal.e[1], -D.canal.e[0]);
-  for (const d of D.decks) prism(d.p, d.y - 5, d.y, d.c ? C.chalk : C.trav);
+  for (const d of D.decks) prism(d.p, d.y - 5, d.y, d.c === 'log' ? C.floor : d.c ? C.chalk : C.trav);
   for (const p of D.turf.p) prism(p, D.turf.y - .2, D.turf.y + .07, C.turf);
   for (const q of D.hedge) prism(q.p, q.y - .2, q.y + .75, C.hedge);
   for (const q of D.pools) {
@@ -285,7 +291,12 @@ function block(b) {
   const f = new Frame(b.c, b.a * Math.PI / 180, 0), W = b.w / 2, E = b.d / 2, pts = [[-W, -E], [W, -E], [W, E], [-W, E]].map(q => { const r = f.at(...q, 0); return [r[0], r[2]]; });
   f.y = high(pts) - .4; const B = low(pts) - f.y - 1;
   const n = Math.max(2, Math.round(b.w / 4)), k = b.k;
-  if (k === 'hall') {
+  if (k === 'thatch') { f.box(-W, W, -E, E, B, .3, C.floor); f.posts(-W + .5, W - .5, -E + .5, E - .5, 3.2, 4.5); if (W > 4) { f.box(-W * .6, W * .6, -E * .6, E * .6, .3, 3, C.wall); f.windows(-W * .6, W * .6, -E * .6, .8, 2.7, n); f.windows(-W * .6, W * .6, E * .6, .8, 2.7, n); }
+    for (const [o, y0, h] of [[1, 3.1, Math.min(W, E) * .85]]) { const l = W >= E, s = Math.min(W, E) + o, a = f.at(-W - o, -E - o, y0), b = f.at(W + o, -E - o, y0), c = f.at(W + o, E + o, y0), d = f.at(-W - o, E + o, y0), p = l ? f.at(-W - o + s, 0, y0 + h) : f.at(0, -E - o + s, y0 + h), q = l ? f.at(W + o - s, 0, y0 + h) : f.at(0, E + o - s, y0 + h);
+      if (l) { solid.quad(a, p, q, b, C.reed); solid.quad(c, q, p, d, C.reed); solid.tri(b, q, c, C.reed); solid.tri(d, p, a, C.reed); } else { solid.quad(b, p, q, c, C.reed); solid.quad(d, q, p, a, C.reed); solid.tri(a, p, b, C.reed); solid.tri(c, q, d, C.reed); } }
+  } else if (k === 'glass') { f.box(-W, W, -E, E, B, .3, C.floor); f.posts(-W + .2, W - .2, -E + .2, E - .2, 3.2, 4, C.wood, .15); f.box(-W, W, -E, E, 3.2, 3.35, C.bar); }
+  else if (k === 'perg') { f.posts(-W + .2, W - .2, -E + .2, E - .2, 3, 4, C.wood, .15); const q = W >= E; for (let i = 0, c = Math.round((q ? W : E) * 2 / .6); i <= c; i++) { const u = (q ? -W : -E) + (q ? W : E) * 2 * i / c; q ? f.box(u - .15, u + .15, -E - .2, E + .2, 3, 3.16, C.slat) : f.box(-W - .2, W + .2, u - .15, u + .15, 3, 3.16, C.slat); } }
+  else if (k === 'hall') {
     f.box(-W, W, -E, E, B, 4.6, C.wall); f.box(-W - .12, W + .12, -E - .12, E + .12, B, .7, C.stone);
     f.windows(-W + .5, W - .5, -E, .9, 3.8, n); f.windows(-W + .5, W - .5, E, .9, 3.8, n);
     f.hip(-W, W, -E, E, 4.6, Math.min(W, E) * .42, C.tile, 1.3);
@@ -307,7 +318,7 @@ function slab(s) { // sweeping flat roofs on slim posts over glass
   prism(p, low(p) - 1, y + .25, C.stone); prism(inn, y, y + h, C.glass);
   inn.forEach((q, i) => { const n = inn[(i + 1) % inn.length], m = Math.max(1, Math.round(dist(q, n) / 2.6)); for (let k = 0; k < m; k++) new Frame([q[0] + (n[0] - q[0]) * k / m, q[1] + (n[1] - q[1]) * k / m], 0, y).box(-.22, .22, -.22, .22, 0, h, C.wood); });
   for (const q of grow(p, -1)) new Frame(q, 0, y).box(-.22, .22, -.22, .22, 0, h, C.white);
-  prism(grow(p, 1), y + h, y + h + .55, C.wood); prism(grow(p, 1.4), y + h + .3, y + h + 1, s.k === 'mita' ? C.thatch : C.slab);
+  prism(grow(p, 1), y + h, y + h + .55, C.wood); prism(grow(p, 1.4), y + h + .3, y + h + 1, C.slab); for (const w of s.wings ?? []) { prism(w, y + h - .5, y + h - .3, C.bar); for (let i = 0; i < w.length; i += 2) new Frame(w[i], 0, y).box(-.12, .12, -.12, .12, 0, h - .5, C.wood); }
   if (s.up) { prism(grow(s.up, -.8), y + h + 1, y + h + 2.8, C.glass); prism(grow(s.up, 1), y + h + 2.8, y + h + 3.6, C.white); }
 }
 
@@ -318,7 +329,7 @@ export function build(scene) {
   const X = axis(WIDE.x0, BOX.x0, BOX.x1, WIDE.x1, 15, 4), Z = axis(WIDE.z0, BOX.z0, BOX.z1, WIDE.z1, 15, 4);
   { const lo = Z.o.findIndex(z => z > -1050), hi = Z.o.findIndex(z => z > -940), l = []; for (let z = Z.o[lo]; z < Z.o[hi] - 2; z += 4) l.push(z); const n = l.length - (hi - lo); Z.o.splice(lo, hi - lo, ...l); Z.i0 += n; Z.i1 += n; } // finer rows across the island green
   const fine = (A, lo, hi, s) => { const a = A.o.findIndex(v => v >= lo), b = A.o.findIndex(v => v >= hi), n = Math.ceil((A.o[b] - A.o[a]) / s), l = [...Array(n)].map((_, i) => A.o[a] + (A.o[b] - A.o[a]) * i / n), k = l.length - (b - a); A.o.splice(a, b - a, ...l); if (A.i0 > a) A.i0 += k; A.i1 += k; };
-  fine(X, -180, -26, 2); fine(Z, -194, -152, 2); fine(Z, -86, -8, 2); fine(Z, 46, 126, 2); // the terraces need closer rows
+  fine(X, -200, -26, 2); fine(Z, -218, -150, 2); fine(Z, -86, -8, 2); fine(Z, 46, 126, 2); // the terraces need closer rows
   const nx = X.o.length;
   const ys = new Float32Array(nx * Z.o.length); Z.o.forEach((z, j) => X.o.forEach((x, i) => { ys[j * nx + i] = Hmesh(x, z); }));
   const pos = []; Z.o.forEach((z, j) => X.o.forEach((x, i) => pos.push(x, ys[j * nx + i], z)));
@@ -359,7 +370,7 @@ export function build(scene) {
   const inst = (g, m, list, y, ks = 1) => { const o = new T.InstancedMesh(g, m, list.length), M = new T.Matrix4(), r = new T.Quaternion(), up = new T.Vector3(0, 1, 0), tint = new T.Color(); list.forEach((p, i) => { const k = (p[2] ?? 1) * ks; M.compose(new T.Vector3(p[0], H(p[0], p[1]) + y * k, p[1]), r.setFromAxisAngle(up, p[3] ?? i * 1.7), new T.Vector3(k, k, k)); o.setMatrixAt(i, M); o.setColorAt(i, tint.setScalar(.82 + (i * 53 % 40) / 100)); }); o.castShadow = true; o.receiveShadow = true; scene.add(o); return o; };
   const boxes = D.blocks.map(b => { const r = b.a * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [b.c[0] + i * b.w / 2 * c - j * b.d / 2 * s, b.c[1] + i * b.w / 2 * s + j * b.d / 2 * c]); });
   const here = l => l.some(q => q[0] > BOX.x0 - 60 && q[0] < BOX.x1 + 60 && Math.abs(q[1]) < 350);
-  const solidP = [...D.buildings.map(b => b.p), ...boxes, ...D.slabs.map(s => s.p), ...D.pools.map(p => p.p), D.court, D.arrival, ...D.parking], open = [...D.buildings.map(b => { const f = new Frame(b.c, b.f * Math.PI / 180, 0), w = b.w / 2 + 1; return [[-w, -b.d / 2 - 11], [w, -b.d / 2 - 11], [w, 0], [-w, 0]].map(q => { const r = f.at(...q, 0); return [r[0], r[2]]; }); }), ...D.decks.map(d => d.p), ...D.hedge.map(h => h.p), ...D.terr.filter(t => t.b && !t.k).map(t => t.p), ...D.golf.filter(g => here(g.p)).map(g => g.p)];
+  const solidP = [...D.buildings.map(b => b.p), ...boxes, ...D.slabs.map(s => s.p), ...D.pools.map(p => p.p), ...D.sand, D.court, D.arrival, ...D.parking], open = [...D.buildings.map(b => { const f = new Frame(b.c, b.f * Math.PI / 180, 0), w = b.w / 2 + 1; return [[-w, -b.d / 2 - 11], [w, -b.d / 2 - 11], [w, 0], [-w, 0]].map(q => { const r = f.at(...q, 0); return [r[0], r[2]]; }); }), ...D.decks.map(d => d.p), ...D.hedge.map(h => h.p), ...D.terr.filter(t => t.b && !t.k).map(t => t.p), ...D.golf.filter(g => here(g.p)).map(g => g.p)];
   const nearP = (p, q, r) => inside(p, q) || lineD(p, [...q, q[0]]) < r;
   const walk = [...D.paths.map(l => [l, 2.6]), ...D.roads.map(l => [l, 6]), ...D.holes.map(h => [h.l, 14])].filter(([l]) => here(l));
   const free = (p, r) => p[0] > BOX.x0 + 12 && p[0] < BOX.x1 - 4 && Math.abs(p[1]) < 281 && shore(p) > 24 && lineD(p, D.inland) > 2.5 && inside(p, [...D.inland, [900, 900], [900, -900]]) && !walk.some(([l, w]) => lineD(p, l) < w) && !open.some(q => inside(p, q)) && !solidP.some(q => nearP(p, q, r));
