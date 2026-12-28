@@ -232,10 +232,11 @@ function casita(b) {
     for (const e of [v - 1.2, v + 1.1]) { f.box(...x(1.45, 1.67), e - .11, e + .11, B, y + 2.3, C.log); f.box(...x(-.05, 2), e - .1, e + .1, y + 2.3, y + 2.5, C.log); }
     for (let i = 0; i < 7; i++) f.box(...x(.1 + i * .27, .24 + i * .27), v - 1.6, v + 1.5, y + 2.5, y + 2.62, C.slat);
     if (!up) continue;
-    const v2 = v + 1.2, v1 = Math.min(E + 1, v2 + 5), n = 12;
+    const v2 = v + 1.2, turn = b.turn === q, v1 = turn ? E - .8 : Math.min(E + 1, v2 + 5), n = 12, px = turn ? 1.95 : 1.35, pv = turn ? v1 - .9 : v1 + .35; // turn: the path comes up beside the stairs and doubles back round the pillar, as at 4303
+    if (turn) f.box(...x(1.75, 2.7), v - 1.2, pv - .1, B, .75, C.hedge);
     for (let i = 0; i < n; i++) f.box(...x(.02, 1.45), v1 - (i + 1) * (v1 - v2) / n, v1 - i * (v1 - v2) / n, B, F1 * (i + 1) / n, C.trav);
     for (let i = 0; i < 4; i++) f.box(...x(1.45, 1.68), v1 - (i + 1) * (v1 - v2) / 4, v1 - i * (v1 - v2) / 4, B, F1 * (i + 1) / 4 + .35, C.cream);
-    f.box(...x(1.35, 2.15), v1 + .35, v1 + 1.15, B, 1.15, C.cream); f.box(...x(1.43, 2.07), v1 + .43, v1 + 1.07, 1.15, 1.55, C.stone); f.box(...x(1.3, 2.2), v1 + .3, v1 + 1.2, 1.55, 1.8, C.hedge); // pillar and planter
+    f.box(...x(px, px + .8), pv, pv + .8, B, 1.15, C.cream); f.box(...x(px + .08, px + .72), pv + .08, pv + .72, 1.15, 1.55, C.stone); f.box(...x(px - .05, px + .85), pv - .05, pv + .85, 1.55, 1.8, C.hedge); // pillar and planter
     f.box(u * .72 - .55, u * .72 + .55, E, E + .1, .24, 2.35, C.log); for (let i = 0; i < 6; i++) f.box(u * .72 - 1.1, u * .72 + 1.1, E + .1 + i * .27, E + .24 + i * .27, 2.6, 2.72, C.slat); // ground-floor door at the back corner
   }
   if (b.cw) { const k = sd(b.cw), a = [...Array(9)].map((_, i) => { const t = i / 8, r = f.at(k * (W + 3 - 1.6 * t * t), E - 5.5 + t * 8, 0); return [r[0], r[2]]; }); strip(a, .3, 1, C.white); } // curved garden wall beside the path
