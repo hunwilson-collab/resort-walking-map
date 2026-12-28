@@ -69,6 +69,7 @@ function paint(box, S) {
   g.restore(); shores.forEach(l => line(l, 2.4, '#ffffff')); line(D.water.map(p => [p[0] - 9, p[1]]), 1.2, '#ffffffbb');
   // paved areas, with a darker lip so they read from above
   if (fine) for (const p of D.decks) { g.shadowColor = '#0006'; g.shadowBlur = 14; poly(p, '#f3dfbd'); g.shadowBlur = 0; }
+  { const c = D.canal, P = (s, n) => [c.o[0] + s * c.e[0] + n * c.n[0], c.o[1] + s * c.e[1] + n * c.n[1]]; for (const k of [-1, 1]) poly([P(11, k * 6.6), P(61, k * 6.6), P(61, k * 14), P(11, k * 14)], '#83c14e'); poly([P(60.5, -6.6), P(66.5, -6.6), P(66.5, 6.6), P(60.5, 6.6)], '#e6cfa6'); }
   for (const p of D.parking) poly(p, '#a5a3a0');
   poly(D.arrival, '#d99a6c'); line([...D.arrival, D.arrival[0]], .8, '#b87548');
   for (const p of D.roads) line(p, 8, '#7f9a5e'); for (const p of D.roads) line(p, 6.4, '#a9a7a3');
@@ -89,7 +90,7 @@ function paint(box, S) {
 
 /* ---------- a small kit of parts ---------- */
 const C = Object.fromEntries(Object.entries({
-  wall: '#f3d9ac', wall2: '#e9c78f', white: '#fff6e6', stone: '#b9a68a', wood: '#7d4d2b', dark: '#4c3222', glass: '#2b5a68', tile: '#ffffff', grey: '#b3aaa6', thatch: '#e2bd76', slab: '#efe6d6', pool: '#19b4e0', deck: '#f3dfbd', rail: '#fffaf0', blue: '#2d7fc0', floor: '#d9b98a'
+  wall: '#f3d9ac', wall2: '#e9c78f', white: '#fff6e6', stone: '#b9a68a', wood: '#7d4d2b', dark: '#4c3222', glass: '#2b5a68', tile: '#ffffff', grey: '#b3aaa6', thatch: '#e2bd76', slab: '#efe6d6', pool: '#19b4e0', deck: '#f3dfbd', rail: '#fffaf0', blue: '#2d7fc0', floor: '#d9b98a', cream: '#f3e4c8', log: '#8f5d36', slat: '#b9ab98', terra: '#c4693f', maroon: '#8a3b31', deep: '#1f66cc', hedge: '#8fb43a'
 }).map(([k, v]) => [k, new T.Color(v)]));
 class Kit { // collects coloured triangles; everything of one kind becomes a single mesh
   constructor() { this.v = []; this.c = []; this.t = []; }
@@ -126,34 +127,81 @@ function prism(p, y0, y1, col, kit = solid) { // extruded outline with a flat to
 const grow = (p, k) => { const c = mid(p); return p.map(q => { const l = dist(q, c) || 1; return [c[0] + (q[0] - c[0]) * (l + k) / l, c[1] + (q[1] - c[1]) * (l + k) / l]; }); };
 const low = p => Math.min(...p.map(q => H(...q))), high = p => Math.max(...p.map(q => H(...q)));
 
-/* guest casitas: two storeys, sand stucco, clay tile, timber terraces towards the sea */
-function casita(b) {
-  const p = b.p, c = mid(p); let L = 0, ang = 0;
-  p.forEach((a, i) => { const e = p[(i + 1) % p.length], l = dist(a, e); if (l > L) { L = l; ang = Math.atan2(e[1] - a[1], e[0] - a[0]); } });
-  // turn in quarter steps until the front (-v) looks most nearly west
-  let A = ang; for (let k = 1; k < 4; k++) if (Math.sin(ang + k * Math.PI / 2) < Math.sin(A)) A = ang + k * Math.PI / 2;
-  const ext = k => { const ax = k ? [-Math.sin(A), Math.cos(A)] : [Math.cos(A), Math.sin(A)], q = p.map(r => (r[0] - c[0]) * ax[0] + (r[1] - c[1]) * ax[1]); return Math.max(...q) - Math.min(...q); };
-  const W = ext(0) * .96, Dp = ext(1) * .96, f = new Frame(c, A, high(p) - .4), B = low(p) - f.y - 1;
-  const villa = b.k === 'villa' || b.pool;
-  if (villa) {
-    f.box(-W / 2, W / 2, -Dp * .28, Dp / 2, B, 4, C.wall);
-    f.box(-W / 2, W / 2, -Dp / 2 - 1, -Dp * .28, B, .5, C.deck);
-    f.windows(-W * .46, W * .46, -Dp * .28 - .05, .7, 3.3, 5);
-    f.posts(-W * .46, W * .46, -Dp / 2, -Dp * .34, 4, 4);
-    f.hip(-W / 2, W / 2, -Dp / 2, Dp / 2, 4.1, 3);
-    f.box(-W * .16, W * .16, 0, Dp * .3, 4, 7.8, C.wall2); f.hip(-W * .16, W * .16, 0, Dp * .3, 7.8, 1.4, C.tile, .5);
-    f.box(-W * .42, W * .42, -Dp / 2 - 6, -Dp / 2 - 1, B, .35, C.stone); f.box(-W * .4, W * .4, -Dp / 2 - 5.6, -Dp / 2 - 1.3, 0, .5, C.pool, water);
-  } else {
-    const wing = (u0, u1, v0, v1, h) => { f.box(u0, u1, v0, v1, B, h, C.wall); f.box(u0 - .1, u1 + .1, v0 - .1, v1 + .1, B, .5, C.stone); f.windows(u0 + .3, u1 - .3, v0, .7, 2.5, 2); f.windows(u0 + .3, u1 - .3, v0, 3.6, 5.2, 2); f.windows(u0 + .5, u1 - .5, v1, 3.6, 4.9, 2); f.hip(u0, u1, v0, v1, h, 1.9, C.tile, .8); };
-    wing(-W / 2, -W * .1, -Dp * .4, Dp * .34, 5.7); wing(W * .1, W / 2, -Dp * .3, Dp * .44, 5.7);
-    f.box(-W * .22, W * .22, -Dp * .16, Dp / 2, B, 6.5, C.wall2); f.hip(-W * .22, W * .22, -Dp * .16, Dp / 2, 6.5, 1.9);
-    for (const s of [-1, 1]) { // terraces with timber pergolas
-      const u0 = s < 0 ? -W / 2 : W * .1, u1 = s < 0 ? -W * .1 : W / 2, v = s < 0 ? -Dp * .4 : -Dp * .3;
-      f.box(u0, u1, v - 2.4, v, B, .4, C.deck); f.box(u0, u1, v - 2.2, v, 2.8, 3.1, C.wall2); f.box(u0, u1, v - 2.2, v - 2, 3.1, 3.9, C.rail);
-      f.posts(u0 + .3, u1 - .3, v - 2.1, v - 2.1, 2.8, 9, C.wood, .16);
-    }
-    f.box(-W * .06, W * .06, Dp / 2, Dp / 2 + .15, 0, 2.3, C.wood);
+/* guest casitas, modelled on photos: two storeys of cream stucco, two recessed patios below, two balconies above behind
+   stepped stucco walls with timber rails, slatted pergolas on log posts, and one low tiled roof with a sunken red flat at the back */
+Frame.prototype.wellRoof = function (u0, u1, v0, v1, y, h, W0, W1, V0, V1, o = .8) {
+  u0 -= o; u1 += o; v0 -= o; v1 += o; this.box(u0 + .1, u1 - .1, v0 + .1, v1 - .1, y - .25, y, C.log);
+  const O = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], I = [[W0, V0], [W1, V0], [W1, V1], [W0, V1]], p = (q, k) => this.at(q[0], q[1], k), top = y + h;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4, L = dist(O[i], O[j]), run = [V0 - v0, u1 - W1, v1 - V1, W0 - u0][i], n = Math.hypot(run, h), a = i === 0 ? W0 - u0 : i === 1 ? V0 - v0 : i === 2 ? u1 - W1 : v1 - V1, l = dist(I[i], I[j]);
+    roof.quad(p(O[i], y), p(O[j], y), p(I[j], top), p(I[i], top), C.tile, [[0, 0], [L, 0], [a + l, n], [a, n]]);
+    solid.quad(p(I[i], top), p(I[j], top), p(I[j], top - .9), p(I[i], top - .9), C.cream);
   }
+  solid.quad(p(I[0], top - .9), p(I[3], top - .9), p(I[2], top - .9), p(I[1], top - .9), C.maroon);
+};
+Frame.prototype.slats = function (u0, u1, v0, v1, y, every = .55) { // a pergola top: beams along the front and back, slats across
+  for (const v of [v0 + .15, v1 - .15]) this.box(u0 - .15, u1 + .15, v - .12, v + .12, y - .28, y, C.log);
+  const n = Math.round((u1 - u0) / every); for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n; this.box(u - .13, u + .13, v0 - .35, v1, y, y + .14, C.slat); }
+};
+Frame.prototype.rail = function (u0, u1, v, y) { // timber rail between the stucco piers
+  this.box(u0, u1, v - .07, v + .07, y + .62, y + .76, C.log); this.box(u0, u1, v - .05, v + .05, y + .1, y + .2, C.log);
+  const n = Math.max(3, Math.round((u1 - u0) / .5)); for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n; this.box(u - .04, u + .04, v - .04, v + .04, y + .15, y + .65, C.log); }
+};
+Frame.prototype.doors = function (u0, u1, v, y0, y1, n = 3) { // glass doors in a timber frame
+  this.box(u0 - .15, u1 + .15, v - .1, v + .05, y0, y1 + .15, C.log); const w = (u1 - u0) / n; for (let i = 0; i < n; i++) this.box(u0 + i * w + .07, u0 + (i + 1) * w - .07, v - .16, v, y0 + .1, y1, C.glass);
+};
+function casita(b) {
+  const p = b.p, W = b.w / 2, E = b.d / 2, f = new Frame(b.c, b.f * Math.PI / 180, 0); f.y = high(p) * .45 + low(p) * .55; const B = low(p) - f.y - 2.5, floor = (u0, u1, v0, v1, y) => { f.box(u0, u1, v0, v1, B, y - .06, C.stone); f.box(u0, u1, v0, v1, y - .06, y, C.terra); };
+  if (b.k === 'villa' || b.pool) { // beachfront villas: broad tiled roof, slatted shade, tiled terrace and a bowed plunge pool
+    const v0 = -E, vb = -E + 2.6, big = b.k === 'villa', S = big ? 5.2 : 6.1;
+    f.box(-W, W, vb, E, B, S, C.cream); f.box(-W - .1, W + .1, vb - .1, E + .1, B, .35, C.stone);
+    const n = big ? 5 : 4; for (let i = 0; i < n; i++) { const a = -W + b.w * i / n; f.doors(a + .7, a + b.w / n - .7, vb - .02, .4, 2.6, 3); if (!big) f.doors(a + .7, a + b.w / n - .7, vb - .02, 3.5, 5.5, 3); }
+    floor(-W, W, v0 - 3.2, vb, .32);
+    if (!big) { f.box(-W, W, v0 + .2, vb, 2.8, 3.15, C.cream); f.box(-W, W, v0 + .2, v0 + .55, 3.1, 3.7, C.cream); for (let i = 0; i < n; i++) f.rail(-W + b.w * i / n + .6, -W + b.w * (i + 1) / n - .6, v0 + .35, 3.65); }
+    for (let i = 0; i <= n; i++) { const u = -W + .4 + (b.w - .8) * i / n; f.box(u - .38, u + .38, v0 + .1, v0 + .8, B, big ? S - .6 : 4.4, C.cream); if (!big) f.box(u - .14, u + .14, v0 + .3, v0 + .58, 4.4, S - .4, C.log); }
+    f.slats(-W * (big ? .3 : 1), W * (big ? .3 : 1), v0 - .3, vb + .3, S - .35, .6);
+    f.wellRoof(-W, W, big ? v0 + .9 : vb, E, S, big ? 2.6 : 2.3, -W * .42, W * .42, E * .05, E * .55);
+    f.box(-W - .5, -W + 3, E - 3.4, E + .4, B, S - .6, C.cream); f.box(-W - .3, -W + 2.8, E - 3.2, E + .2, S - .6, S - .5, C.maroon);
+    // pool: bowed on the sea side, split by a white step
+    const w = big ? W * .72 : W * .82, a = v0 - 3.2, arc = k => { const o = []; for (let i = 0; i <= 12; i++) { const t = i / 12 * 2 - 1; o.push([t * (w + k), a - 2.9 - k + t * t * 1.5]); } return [...o, [w + k, a + k * .5], [-w - k, a + k * .5]]; }, wd = l => l.map(q => { const r = f.at(q[0], q[1], 0); return [r[0], r[2]]; });
+    prism(wd(arc(.4)), low(p) - 3, f.y + .25, C.stone); prism(wd(arc(.42)), f.y - .1, f.y + .27, C.white); prism(wd(arc(0)), f.y, f.y + .34, C.pool, water); f.box(w * .12, w * .12 + .5, a - 3.1, a, B, .5, C.white);
+    return;
+  }
+  const v0 = -E, vb = -E + 3.1, s = (b.f * 7 | 0) % 2 ? 1 : -1, F1 = 3.05, S = 6.05, mid_ = .04 * b.w * s; // F1: balcony floor, S: eaves
+  f.box(-W, W, vb, E, B, S, C.cream); f.box(-W - .08, W + .08, vb, E + .08, B, .3, C.stone);
+  for (const k of [-1, 1]) {
+    const u0 = k < 0 ? -W : mid_, u1 = k < 0 ? mid_ : W, w = u1 - u0, v = v0 + (k === s ? 0 : .9), P = .55;
+    f.doors(u0 + w * .2, u1 - w * .16, vb, .3, 2.45); f.doors(u0 + w * .2, u1 - w * .16, vb, F1 + .15, S - .75);
+    floor(u0, u1, v - .3, vb, .28);                                                   // garden patio
+    f.box(u0, u0 + P, v, vb, B, F1, C.cream); f.box(u1 - P, u1, v, vb, B, F1, C.cream);             // side walls of the patio
+    f.box(u0, u1, v, v + .4, F1 - .75, F1 + .5, C.cream); f.box(u0, u1, v, vb, F1 - .3, F1, C.cream); f.box(u0 + .1, u1 - .1, v + .4, vb, F1, F1 + .06, C.terra); // balcony floor and low wall
+    const c0 = w * .26, c1 = w * .16, L = k < 0 ? c1 : c0, R = k < 0 ? c0 : c1;                    // raised stucco corners, larger towards the middle
+    f.box(u0, u0 + L, v - .05, v + .45, F1 - .75, F1 + 1.15, C.cream); f.box(u1 - R, u1, v - .05, v + .45, F1 - .75, F1 + 1.15, C.cream);
+    f.box(k < 0 ? u0 : u1 - .4, k < 0 ? u0 + .4 : u1, v, vb, F1, F1 + 1.15, C.cream);              // side wall, waist high
+    f.rail(u0 + L, u1 - R, v + .2, F1 + .42);
+    for (const u of [u0 + .3, u1 - .3]) f.box(u - .15, u + .15, v + .08, v + .38, F1 + 1.1, S - .5, C.log);
+    f.slats(u0 + .1, u1 - .1, v - .1, vb + .2, S - .42);
+    f.box(u0 + w * .3, u0 + w * .3 + .85, vb - 2.1, vb - .3, F1 + .06, F1 + .5, C.white);           // daybed
+  }
+  f.box(mid_ - .35, mid_ + .35, v0 + .9, vb, F1, S - .5, C.cream);                                // wall between the two balconies
+  if (s > 0) { const u0 = s > 0 ? mid_ : -W, u1 = s > 0 ? W : mid_; f.slats(u0 + .2, u1 - .1, v0 - 2.5, v0, 2.55); for (const u of [u0 + .4, u1 - .3]) f.box(u - .14, u + .14, v0 - 2.4, v0 - 2.1, B, 2.3, C.log); floor(u0, u1, v0 - 2.6, v0, .25); } // some have a lower pergola too
+  const back = E - b.d * .14;
+  f.box(-W, W, back, E, S - .2, S + .35, C.cream); f.box(-W + .3, W - .3, back, E - .3, S + .36, S + .4, C.maroon);
+  f.wellRoof(-W, W, vb + .2, back, S, 1.9, -W * .52, W * .5, E * .16, back - b.d * .09);
+  f.box(W * .5 - .2, W * .5 + 1, E * .2, E * .2 + 1.6, S, S + 2.5, C.cream); f.box(W * .5 - .3, W * .5 + 1.1, E * .2 - .1, E * .2 + 1.7, S + 2.5, S + 2.65, C.white); // chimney-like vent
+  // recessed side entry under a little slatted roof, and upper side windows
+  for (const k of [-1, 1]) { const u = W * k, q = (x0, x1) => [Math.min(u + x0 * k, u + x1 * k), Math.max(u + x0 * k, u + x1 * k)]; f.box(...q(-.05, .1), E * .12, E * .12 + 1.3, .3, 2.5, C.log); f.box(...q(0, 1.5), E * .12 - .6, E * .12 + 1.9, 2.7, 2.85, C.slat); f.box(...q(-.05, .08), -E * .1, -E * .1 + 1.4, F1 + 1.1, F1 + 2.1, C.glass); }
+  if (b.wing) { const u = b.wing > 0 ? W - 4.4 : -W, v = E - .2; f.box(u, u + 4.4, v, v + 4, B, 3.6, C.cream); f.hip(u, u + 4.4, v, v + 4, 3.6, 1.2, C.tile, .5); f.box(u + 1.6, u + 2.8, v + 4, v + 4.12, .2, 2.4, C.log); }
+}
+
+/* the palm canal: straight from the lobby mirror pool to the adult pool, dropping in steps */
+function canal() {
+  const c = D.canal, P = (s, n) => [c.o[0] + s * c.e[0] + n * c.n[0], c.o[1] + s * c.e[1] + n * c.n[1]], Q = (a, b, n0, n1) => [P(a, n0), P(b, n0), P(b, n1), P(a, n1)];
+  c.parts.forEach(([a, b, w], i) => { const q = Q(a, b, -w, w), y = high(q) + .15; prism(Q(a, b - .3, -w - .35, w + .35), low(q) - 1, y + .06, C.white); prism(q, y - .3, y + .14, C.deep, water); if (i < 3) prism(Q(b, b - .3, -w, w), low(q) - 1, y + .1, C.pool, water); });
+  { const m = c.mirror, q = Q(m.s - m.d, m.s + m.d, -m.l, m.l), y = high(q) + .5; prism(Q(m.s - m.d - .4, m.s + m.d + .5, -m.l - .4, m.l + .4), low(q) - 1, y + .1, C.white); prism(q, y - .2, y + .16, C.deep, water); }
+  const run = (n0, n1, h, col, s0 = 12, s1 = 60) => { for (let s = s0; s < s1; s += 6) { const q = Q(s, Math.min(s1, s + 6), n0, n1); prism(q, low(q) - 1, high(q) + h, col); } };
+  for (const k of [-1, 1]) { run(k * 6.1, k * 6.6, .75, C.white); run(k * 2.75, k * 3.35, .5, C.hedge); }
+  { const q = Q(11, 11.4, -4, 4), y = high(q); for (let n = -2.4; n < 2.5; n += .6) { const p = P(10.7, n); new Frame(p, 0, y).box(-.06, .06, -.06, .06, -1, 1.1, C.log); } prism(Q(10.6, 10.8, -2.6, 2.6), y + 1, y + 1.12, C.log); } // timber rail across the foot
 }
 
 /* larger buildings */
@@ -214,8 +262,8 @@ export function build(scene) {
   scene.add(edge.mesh(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, transparent: true, opacity: .75 })));
 
   // pools sit level, with a stone rim that shows on the downhill side
-  for (const { p } of D.pools) { const y = high(p) + .35; prism(grow(p, 1), low(p) - 1, y, C.white); prism(p, y - .2, y + .06, C.pool, water); }
-  D.buildings.forEach(casita); D.blocks.forEach(block); D.slabs.forEach(slab);
+  for (const { p, own } of D.pools) { if (own) continue; const y = high(p) + .35; prism(grow(p, 1), low(p) - 1, y, C.white); prism(p, y - .2, y + .06, C.pool, water); }
+  canal(); D.buildings.forEach(casita); D.blocks.forEach(block); D.slabs.forEach(slab);
   for (const [x, z, w, d, a, tiled] of D.houses) { const f = new Frame([x, z], a * Math.PI / 180, H(x, z) - .3); f.box(-w / 2, w / 2, -d / 2, d / 2, -4, 4.6, tiled ? C.wall : C.white); f.hip(-w / 2, w / 2, -d / 2, d / 2, 4.6, tiled ? Math.min(3.4, Math.min(w, d) * .24) : .5, tiled ? C.tile : C.slab, .6); }
   { const c = D.dome.c, g = new T.Mesh(new T.SphereGeometry(3, 14, 7, 0, 7, 0, Math.PI / 2), new T.MeshLambertMaterial({ color: '#c98b5a' })); g.position.set(c[0], H(...c), c[1]); g.castShadow = true; scene.add(g); }
 
@@ -228,19 +276,19 @@ export function build(scene) {
   const both = { vertexColors: true, side: T.DoubleSide };
   const parts = [solid.mesh(new T.MeshLambertMaterial(both)), roof.mesh(new T.MeshLambertMaterial({ ...both, map: tt }))];
   for (const m of parts) { m.castShadow = m.receiveShadow = true; scene.add(m); }
-  scene.add(water.mesh(new T.MeshPhongMaterial({ ...both, shininess: 160, specular: '#bff4ff', emissive: '#0a5f86', emissiveIntensity: .35 })));
+  scene.add(water.mesh(new T.MeshPhongMaterial({ ...both, shininess: 90, specular: '#28424c', emissive: '#0a5f86', emissiveIntensity: .35 })));
 
   /* planting: kept off paths, pools and buildings. Tree positions are illustrative. */
   const inst = (g, m, list, y, ks = 1) => { const o = new T.InstancedMesh(g, m, list.length), M = new T.Matrix4(), r = new T.Quaternion(), up = new T.Vector3(0, 1, 0), tint = new T.Color(); list.forEach((p, i) => { const k = (p[2] ?? 1) * ks; M.compose(new T.Vector3(p[0], H(p[0], p[1]) + y * k, p[1]), r.setFromAxisAngle(up, p[3] ?? i * 1.7), new T.Vector3(k, k, k)); o.setMatrixAt(i, M); o.setColorAt(i, tint.setScalar(.82 + (i * 53 % 40) / 100)); }); o.castShadow = true; o.receiveShadow = true; scene.add(o); return o; };
   const boxes = D.blocks.map(b => { const r = b.a * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [b.c[0] + i * b.w / 2 * c - j * b.d / 2 * s, b.c[1] + i * b.w / 2 * s + j * b.d / 2 * c]); });
   const here = l => l.some(q => q[0] > BOX.x0 - 60 && q[0] < BOX.x1 + 60 && Math.abs(q[1]) < 350);
-  const solidP = [...D.buildings.map(b => b.p), ...boxes, ...D.slabs.map(s => s.p), ...D.pools.map(p => p.p), D.court, D.arrival, ...D.parking], open = [...D.decks, ...D.golf.filter(g => here(g.p)).map(g => g.p)];
+  const solidP = [...D.buildings.map(b => b.p), ...boxes, ...D.slabs.map(s => s.p), ...D.pools.map(p => p.p), D.court, D.arrival, ...D.parking], open = [...D.buildings.map(b => { const f = new Frame(b.c, b.f * Math.PI / 180, 0), w = b.w / 2 + 1; return [[-w, -b.d / 2 - 11], [w, -b.d / 2 - 11], [w, 0], [-w, 0]].map(q => { const r = f.at(...q, 0); return [r[0], r[2]]; }); }), ...D.decks, ...D.golf.filter(g => here(g.p)).map(g => g.p)];
   const nearP = (p, q, r) => inside(p, q) || lineD(p, [...q, q[0]]) < r;
   const walk = [...D.paths.map(l => [l, 3.4]), ...D.roads.map(l => [l, 6]), ...D.holes.map(h => [h.l, 14])].filter(([l]) => here(l));
   const free = (p, r) => p[0] > BOX.x0 + 12 && p[0] < BOX.x1 - 4 && Math.abs(p[1]) < 281 && shore(p) > 24 && lineD(p, D.inland) > 2.5 && inside(p, [...D.inland, [900, 900], [900, -900]]) && !walk.some(([l, w]) => lineD(p, l) < w) && !open.some(q => inside(p, q)) && !solidP.some(q => nearP(p, q, r));
-  const palms = [], trees = [], bush = [];
-  // the double row of palms along the canal
-  { const [a, b, c, d] = D.canal; for (const [s, e] of [[a, d], [b, c]]) for (let i = 0; i <= 9; i++) { const m = mid(D.canal), q = [s[0] + (e[0] - s[0]) * i / 9, s[1] + (e[1] - s[1]) * i / 9], o = s === a ? -1 : 1, n = [b[0] - a[0], b[1] - a[1]], l = Math.hypot(...n); palms.push([q[0] + n[0] / l * 3 * o, q[1] + n[1] / l * 3 * o, 1.15]); } }
+  const palms = [], fans = [], trees = [], bush = [];
+  // the double rows of tall fan palms along the canal
+  { const c = D.canal; for (const k of [-1, 1]) for (const [n, o] of [[8.2, 0], [11.8, 2.6]]) for (let t = 11 + o; t < 64; t += 5.2) fans.push([c.o[0] + t * c.e[0] + (k * n + rnd() - .5) * c.n[0], c.o[1] + t * c.e[1] + (k * n + rnd() - .5) * c.n[1], 1 + rnd() * .3, rnd() * 6]); }
   for (let i = 0; i < 16000 && palms.length + trees.length + bush.length < 1900; i++) {
     const p = [BOX.x0 + rnd() * 580, -280 + rnd() * 560], core = p[0] < 60 && Math.abs(p[1]) < 215;
     if (!free(p, 2.6)) continue;
@@ -257,6 +305,12 @@ export function build(scene) {
   const G = c => new T.MeshLambertMaterial({ color: c, side: T.DoubleSide, flatShading: true });
   inst(fr.mesh(null).geometry, G('#4fb53a'), palms, 9);
   inst(new T.CylinderGeometry(.2, .36, 9.4, 5), G('#b58d5e'), palms, 4.4);
+  // fan palms: a tall pale trunk with a small round head, and a skirt of dry leaves below it
+  { const k = new Kit(), dry = new T.Color('#c98f3f'), lf = [new T.Color('#6cbf3f'), new T.Color('#4fa838')];
+    [[1.25, 1.75, 7], [.5, 2.15, 10], [-.05, 2.2, 10], [-.6, 1.9, 9], [-1.15, 1.7, 7]].forEach(([el, L, n], r) => { for (let i = 0; i < n; i++) { // blades fanned into a ball
+      const a = (i + r * .5) * Math.PI * 2 / n, c = Math.cos(a), t = Math.sin(a), q = (l, w, d = 0) => { const h = Math.cos(el) * l, y = Math.sin(el) * l - d; return [c * h - t * w, y, t * h + c * w]; }, col = r > 3 ? dry : lf[r % 2]; k.tri(q(.15, 0), q(L * .72, -.42), q(L, 0, .3), col); k.tri(q(.15, 0), q(L, 0, .3), q(L * .72, .42), col); } });
+    inst(k.mesh(null).geometry, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true }), fans, 14);
+    inst(new T.CylinderGeometry(.17, .33, 14.4, 6), G('#c9b8a0'), fans, 6.9); }
   const crown = new T.IcosahedronGeometry(3.1, 1); { const a = crown.attributes.position; for (let i = 0; i < a.count; i++) { const n = 1 + .13 * Math.sin(a.getX(i) * 2.1 + a.getZ(i) * 1.7) + .1 * Math.sin(a.getY(i) * 3); a.setXYZ(i, a.getX(i) * n, a.getY(i) * n * .8, a.getZ(i) * n); } crown.computeVertexNormals(); }
   inst(crown, G('#3f9a37'), trees, 3.6); inst(new T.CylinderGeometry(.3, .45, 3, 5), G('#7d5a3a'), trees, 1);
   inst(new T.IcosahedronGeometry(1.15, 0), G('#69bd45'), bush, .5);
@@ -267,10 +321,12 @@ export function build(scene) {
   { const f = new T.PlaneGeometry(4, 2.4).translate(2, 0, 0); for (const c of ['P', 'B']) inst(f, new T.MeshBasicMaterial({ color: c === 'P' ? '#e8402a' : '#1f6fe0', side: T.DoubleSide }), D.holes.filter(h => h.c === c).map(h => [...h.l.at(-1), 1, .6]), 8.6); inst(new T.CylinderGeometry(.14, .14, 10, 5), G('#ffffff'), D.holes.map(h => h.l.at(-1)), 4.9); }
 
   // white umbrellas along the sand and around the pools
-  const um = [];
+  const um = [], sq = [];
   for (let i = 1; i < D.inland.length; i++) { const [a, b] = [D.inland[i - 1], D.inland[i]], l = dist(a, b); for (let s = 0; s < l; s += 7) { const p = [a[0] + (b[0] - a[0]) * s / l - 6, a[1] + (b[1] - a[1]) * s / l]; if (p[1] > -160 && p[1] < 150 && shore(p) > 6 && !solidP.some(q => nearP(p, q, 3)) && rnd() > .15) um.push([...p, 1]); } }
-  D.pools.slice(0, 6).forEach(({ p }) => { const o = grow(p, 4); o.forEach((a, i) => { const b = o[(i + 1) % o.length], n = Math.floor(dist(a, b) / 6); for (let k = 0; k < n; k++) { const r = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; if (!solidP.some(q => nearP(r, q, 1.8)) && !um.some(q => dist(q, r) < 5)) um.push([...r, 1]); } }); });
+  const shade = r => !D.pools.some(q => nearP(r, q.p, 1.6)) && !D.paths.some(l => lineD(r, l) < 2.6);
+  D.pools.filter(q => !q.own).forEach(({ p }) => { const o = grow(p, 4); o.forEach((a, i) => { const b = o[(i + 1) % o.length], n = Math.floor(dist(a, b) / 6); for (let k = 0; k < n; k++) { const r = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; if (!solidP.some(q => nearP(r, q, 1.8)) && !um.some(q => dist(q, r) < 5) && !sq.some(q => dist(q, r) < 5) && shade(r)) sq.push([...r, 1, Math.atan2(b[1] - a[1], b[0] - a[0])]); } }); });
   inst(new T.ConeGeometry(1.9, .9, 8), G('#ffffff'), um, 2.7); inst(new T.CylinderGeometry(.08, .08, 2.6, 4), G('#8a5a34'), um, 1.2);
+  { const g = new T.ConeGeometry(2.3, 1, 4).rotateY(Math.PI / 4); inst(g, G('#ffffff'), sq.map(p => [p[0], p[1], 1, -p[3]]), 2.8); inst(new T.CylinderGeometry(.08, .08, 2.6, 4), G('#8a5a34'), sq, 1.2); inst(new T.BoxGeometry(2.4, .4, 1.5), G('#fff6e6'), sq.map(p => [p[0], p[1], 1, -p[3]]), .3); }
   { const bed = new T.BoxGeometry(.8, .35, 2); inst(bed, G('#fff3dc'), um.map(p => [p[0] - 1.4, p[1] + .7, 1, 1.5]), .4); inst(bed, G('#fff3dc'), um.map(p => [p[0] - 1.4, p[1] - .7, 1, 1.5]), .4); }
 
   // invisible boxes for tapping guest buildings
