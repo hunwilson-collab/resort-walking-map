@@ -1,5 +1,5 @@
 // Saves every file so the map opens with no signal. Change V whenever any file changes.
-const V = 'map-7df0a41dbc';
+const V = 'map-ce4c4aa5a0';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'mapdata.js', 'model.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'vendor/three.module.min.js', 'vendor/MapControls.js', 'vendor/OrbitControls.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

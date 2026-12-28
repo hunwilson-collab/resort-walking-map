@@ -43,7 +43,7 @@ function ribbon(line, w, up) { // a band laid over the ground
 
 /* ---------- places, pins ---------- */
 let pins = load('pins', []), moved = load('moved', {});
-const places = () => [...D.places.map(p => moved[p.id] ? { ...p, p: moved[p.id] } : p), ...pins.map(p => ({ ...p, cat: 'mine' }))];
+const places = () => [...D.places.map(p => moved[p.id] ? { ...p, p: moved[p.id], door: undefined } : p), ...pins.map(p => ({ ...p, cat: 'mine' }))];
 const find = id => places().find(p => p.id === id);
 
 /* ---------- routing ---------- */
@@ -284,7 +284,7 @@ function home() {
   if (me && tab !== 'room' && tab !== 'golf') l.sort((a, b) => (a.p ? dist(a.p, me) : 1e6) - (b.p ? dist(b.p, me) : 1e6));
   sheet.innerHTML = `<div class="top"><div><h1>Where to?</h1></div><button class="x" id="fold" aria-label="${open ? 'Hide' : 'Show'} list">${open ? '–' : '+'}</button></div>
   <div class="chips">${[['food', 'Food'], ['pool', 'Pools'], ['room', 'Rooms'], ['golf', 'Golf'], ['service', 'Services'], ['mine', 'Pins']].map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}">${n}</button>`).join('')}</div>
-  ${open ? `<div class="list">${tab === 'room' ? `<p>Your building is the first two digits of your room number. Room 4101 is in building 4100.</p><div class="nums">${l.map(p => `<button data-id="${p.id}">${p.name.replace('Building ', '')}</button>`).join('')}</div>` : tab === 'golf' ? golfList(l) : l.map(p => `<button class="row ${p.cat}" data-id="${esc(p.id)}"><i></i><b>${esc(p.name)}</b><span>${nearTo(p.p)}</span></button>`).join('') || '<p>No pins yet. Tap + to save your room, a favorite chair or a meeting spot.</p>'}
+  ${open ? `<div class="list">${tab === 'room' ? `<p>Your building is the first two digits of your room number. Room 4101 is in building 4100.</p><div class="nums">${l.map(p => `<button data-id="${p.id}">${p.name.replace('Building ', '')}</button>`).join('')}</div>` : tab === 'golf' ? golfList(l) : l.map(p => `<button class="row ${p.cat}" data-id="${esc(p.id)}"><i></i><b>${esc(p.name)}</b><span>${nearTo(p.door ?? p.p)}</span></button>`).join('') || '<p>No pins yet. Tap + to save your room, a favorite chair or a meeting spot.</p>'}
   <p class="credit">Unofficial map. Trees are illustrative and slopes are drawn steeper than life. Hours can change, so check with the resort: +52 329 291 5800. Map data © OpenStreetMap contributors. Elevation: Mapzen Terrain Tiles (NASA, USGS, INEGI).</p></div>` : ''}`;
   sheet.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { const was = tab; tab = b.dataset.t; open = true; if (tab === 'golf') { mode = 0; side(); fly(golfView()); } else if (was === 'golf') { if (me) { mode = 1; side(); fly({ t: me, d: 420, pol: .8 }); } else fly(startView()); } save('tab2', tab); home(); });
   sheet.querySelectorAll('[data-id]').forEach(b => b.onclick = () => pick(b.dataset.id));
@@ -317,7 +317,7 @@ function pick(id) {
 /* walking: first a preview, then live guidance */
 const LOOK = { left: 'M18 21v-8a4 4 0 0 0-4-4H4M9 4L4 9l5 5', right: 'M6 21v-8a4 4 0 0 1 4-4h10M15 4l5 5-5 5', ahead: 'M12 21V4M5 11l7-7 7 7', there: 'M12 21s-7-6.500-7-12a7 7 0 0 1 14 0c0 5.500-7 12-7 12zM12 9.500v0' };
 const arrow = k => `<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="${LOOK[k]}"/></svg>`;
-const goal = () => { const p = find(sel.id); return p && (sel.end ?? p.p); };
+const goal = () => { const p = find(sel.id); return p && (sel.end ?? p.door ?? p.p); };
 const goalName = () => { const p = find(sel.id); return p ? p.n ? `${p.name} ${sel.end ? 'green' : 'tee'}` : p.name : ''; };
 function nav(end = null) {
   Object.assign(sel, { nav: true, live: false, end, wait: !me, from: me ? 'me' : sel.id === 'lobby' ? 'bar' : 'lobby' });
@@ -325,7 +325,7 @@ function nav(end = null) {
   mode = 0; side(); plan();
 }
 function plan() { // work the route out once and show all of it
-  const to = goal(), from = sel.from === 'me' ? me : find(sel.from)?.p;
+  const to = goal(), from = sel.from === 'me' ? me : (find(sel.from)?.door ?? find(sel.from)?.p);
   if (!to || !from) { sel.from = sel.id === 'lobby' ? 'bar' : 'lobby'; if (!to) return home(); return plan(); }
   setTrip(from, to); fit(trip.r.pts); renderNav();
 }
@@ -460,7 +460,12 @@ home();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { draw(); if (watch !== null) { navigator.geolocation.clearWatch(watch); watch = null; startWatch(); } // phones often stop GPS while the screen is off
   if (sel.live && !trip?.there) navigator.wakeLock?.request('screen').then(l => lock = l).catch(() => { }); } });
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+  // a newer map downloads in the background; it is shown at once unless someone is following directions
+  let busy = 0; const had = !!navigator.serviceWorker.controller; for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => busy = Date.now(), { capture: true, passive: true });
+  let fresh = false; const swap = () => { if (fresh && !trip && Date.now() - busy > 4000) { fresh = false; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; fresh = true; swap(); if (fresh) toast('A newer map is ready. It will show when you pause.'); });
+  setInterval(swap, 2000); document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => { }); });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then(() => {
     if (!load('told', false)) { save('told', true); toast('Saved for offline use.'); }
   }).catch(() => toast('Offline copy could not be saved. The map still works while you are connected.'));
 }
